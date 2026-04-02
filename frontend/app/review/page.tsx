@@ -13,6 +13,7 @@ export default function ReviewPage() {
   const documentId = searchParams.get('document');
   const { records, setRecords, selectedRecords, setSelectedRecords } = useRecordsStore();
   const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
   const [filters, setFilters] = useState({
     status: '',
     minConfidence: 0,
@@ -24,17 +25,22 @@ export default function ReviewPage() {
     const fetchRecords = async () => {
       try {
         const api = ApiClient.getInstance();
-        const params: any = {
-          skip: (filters.page - 1) * filters.pageSize,
-          limit: filters.pageSize,
-        };
+        const baseParams: any = {};
+        if (documentId) baseParams.document_id = parseInt(documentId);
+        if (filters.status) baseParams.status = filters.status;
+        if (filters.minConfidence > 0) baseParams.confidence_min = filters.minConfidence;
 
-        if (documentId) params.document_id = parseInt(documentId);
-        if (filters.status) params.status = filters.status;
-        if (filters.minConfidence > 0) params.confidence_min = filters.minConfidence;
+        const [fetchedRecords, fetchedTotal] = await Promise.all([
+          api.getRecords({
+            ...baseParams,
+            skip: (filters.page - 1) * filters.pageSize,
+            limit: filters.pageSize,
+          }),
+          api.getRecordsCount(baseParams),
+        ]);
 
-        const records = await api.getRecords(params);
-        setRecords(records ?? []);
+        setRecords(fetchedRecords ?? []);
+        setTotal(fetchedTotal);
       } catch (error) {
         toast.error('Failed to load records');
         console.error(error);
@@ -92,11 +98,20 @@ export default function ReviewPage() {
       setSelectedRecords([]);
       
       // Refresh records
-      const fresh = await api.getRecords({
-        skip: (filters.page - 1) * filters.pageSize,
-        limit: filters.pageSize,
-      });
+      const baseParams: any = {};
+      if (documentId) baseParams.document_id = parseInt(documentId);
+      if (filters.status) baseParams.status = filters.status;
+
+      const [fresh, freshTotal] = await Promise.all([
+        api.getRecords({
+          ...baseParams,
+          skip: (filters.page - 1) * filters.pageSize,
+          limit: filters.pageSize,
+        }),
+        api.getRecordsCount(baseParams),
+      ]);
       setRecords(fresh ?? []);
+      setTotal(freshTotal);
     } catch (error) {
       toast.error('Failed to approve records');
       console.error(error);
@@ -348,6 +363,12 @@ export default function ReviewPage() {
           onSelectionChange={handleSelectionChange}
           onEdit={handleEditRecord}
           loading={loading}
+          pagination={{
+            page: filters.page,
+            pageSize: filters.pageSize,
+            total,
+            onPageChange: (page) => setFilters((prev) => ({ ...prev, page })),
+          }}
         />
       </div>
     </Layout>

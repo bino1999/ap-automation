@@ -169,6 +169,11 @@ export class ApiClient {
     return (response.data ?? []) as ExtractedRecord[];
   }
 
+  async getRecordsCount(filters?: Omit<RecordFilters, "skip" | "limit">): Promise<number> {
+    const response = await this.client.get("/api/records/count", { params: filters });
+    return (response.data as { total: number }).total;
+  }
+
   async getRecord(id: number) {
     const response = await this.client.get(`/api/records/${id}`);
     return response.data as ExtractedRecord;

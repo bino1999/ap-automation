@@ -18,6 +18,33 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/records", tags=["records"])
 
 
+@router.get("/count")
+async def count_records(
+    document_id: int = Query(None),
+    vendor_code: str = Query(None),
+    account_code: str = Query(None),
+    status: RecordStatusEnum = Query(None),
+    confidence_min: float = Query(0.0),
+    db: Session = Depends(get_db)
+):
+    """Return total count of extracted records matching filters"""
+
+    query = db.query(ExtractedRecord)
+
+    if document_id:
+        query = query.filter(ExtractedRecord.document_id == document_id)
+    if vendor_code:
+        query = query.filter(ExtractedRecord.vendor_code == vendor_code)
+    if account_code:
+        query = query.filter(ExtractedRecord.account_code == account_code)
+    if status:
+        query = query.filter(ExtractedRecord.status == status)
+    if confidence_min:
+        query = query.filter(ExtractedRecord.confidence >= confidence_min)
+
+    return {"total": query.count()}
+
+
 @router.get("/", response_model=list[ExtractedRecordResponse])
 async def list_records(
     document_id: int = Query(None),
@@ -141,44 +168,6 @@ async def approve_record(
     return {"message": "Record approved"}
 
 
-@router.delete("/{record_id}")
-async def delete_record(
-    record_id: int,
-    current_user_id: int = 1,  # Replace with actual auth
-    db: Session = Depends(get_db)
-):
-    """Delete a single extracted record"""
-
-    record = db.query(ExtractedRecord).filter(ExtractedRecord.id == record_id).first()
-    if not record:
-        raise HTTPException(status_code=404, detail="Record not found")
-
-    # Nullify FK on existing audit logs so the DELETE doesn't violate the FK constraint
-    db.query(AuditLog).filter(AuditLog.record_id == record_id).update({"record_id": None})
-
-    # Log deletion (without a record_id since the record will be gone)
-    audit = AuditLog(
-        record_id=None,
-        action="delete",
-        old_value=json.dumps({
-            "record_id": record_id,
-            "vendor_code": record.vendor_code,
-            "account_code": record.account_code,
-            "invoice_number": record.invoice_number,
-            "status": str(record.status),
-        }),
-        new_value=None,
-        user_id=current_user_id,
-        timestamp=datetime.utcnow()
-    )
-    db.add(audit)
-
-    db.delete(record)
-    db.commit()
-
-    return {"message": "Record deleted successfully"}
-
-
 @router.delete("/bulk")
 async def bulk_delete_records(
     record_ids: List[int] = Body(..., embed=True),
@@ -217,6 +206,44 @@ async def bulk_delete_records(
     db.commit()
 
     return {"message": f"{len(record_ids)} records deleted", "deleted_ids": record_ids}
+
+
+@router.delete("/{record_id}")
+async def delete_record(
+    record_id: int,
+    current_user_id: int = 1,  # Replace with actual auth
+    db: Session = Depends(get_db)
+):
+    """Delete a single extracted record"""
+
+    record = db.query(ExtractedRecord).filter(ExtractedRecord.id == record_id).first()
+    if not record:
+        raise HTTPException(status_code=404, detail="Record not found")
+
+    # Nullify FK on existing audit logs so the DELETE doesn't violate the FK constraint
+    db.query(AuditLog).filter(AuditLog.record_id == record_id).update({"record_id": None})
+
+    # Log deletion (without a record_id since the record will be gone)
+    audit = AuditLog(
+        record_id=None,
+        action="delete",
+        old_value=json.dumps({
+            "record_id": record_id,
+            "vendor_code": record.vendor_code,
+            "account_code": record.account_code,
+            "invoice_number": record.invoice_number,
+            "status": str(record.status),
+        }),
+        new_value=None,
+        user_id=current_user_id,
+        timestamp=datetime.utcnow()
+    )
+    db.add(audit)
+
+    db.delete(record)
+    db.commit()
+
+    return {"message": "Record deleted successfully"}
 
 
 @router.post("/approve-all")
