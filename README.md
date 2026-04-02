@@ -8,7 +8,7 @@
 - **Backend**: FastAPI with 37 API endpoints, 14 database tables
 - **Frontend**: Next.js + React with 7 components, 6 pages
 - **Database**: PostgreSQL with full audit logging
-- **AI Engine**: Anthropic Claude API for document extraction
+- **AI Engine**: gemini document extraction
 - **Type Safety**: 24 TypeScript interfaces, 0 runtime errors
 
 ---
